@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const data={};
 for(const name of ['repertoire','backings','exercices'])data[name]=JSON.parse(fs.readFileSync(__dirname+'/'+name+'.json'));
 const els={},handlers={};
-const env={assert,console,URL,location:{hash:'',protocol:'file:'},localStorage:{getItem(){},setItem(){}},
+const env={assert,console,URL,handlers,location:{hash:'',protocol:'file:'},localStorage:{getItem(){},setItem(){}},
   embedded:data,window:{addEventListener(){},scrollTo(){}},alert:console.log,confirm:()=>true,
   clearTimeout,clearInterval,setInterval,setTimeout};
 env.document={addEventListener(){},querySelector:k=>k==='#backAudio'?null:els[k]??={classList:{add(){},remove(){},toggle(){}},addEventListener(k,fn){handlers[k]=fn},textContent:'',innerHTML:''}};
@@ -115,6 +115,33 @@ for(const value of ['Durée','Réussite','Erreurs']){
   metric=value;assert(!journal().includes('NaN'));assert(journal().includes('F#2 · corde D · case 4'));
 }
 location.hash='#review';render();assert.equal(review.length,1);
+// Le mapping et la révision partagent le même cycle de questions.
+{
+ const realClear=clearTimeout;
+ const click=action=>handlers.click({target:{closest:()=>({dataset:{do:action}})}});
+ const pending=new Set();
+ setInterval=()=>1;
+ setTimeout=(fn,ms)=>{const job={fn,ms};pending.add(job);return job};
+ clearTimeout=job=>pending.delete(job);
+ const advance=ms=>{
+   assert.equal(pending.size,1);
+   const [job]=pending;assert.equal(job.ms,ms);
+   pending.delete(job);job.fn();
+ };
+ click('clock');
+ for(const actions of [['rate:1'],['rate:0'],['hear:42'],['hear:42','hear:42','rate:0'],['rate:1','hear:42']]){
+   assert($('#question').innerHTML.includes('class="waiting"'));
+   advance(state.settings.delay*1000);
+   assert($('#question').innerHTML.includes('data-do="hear:42"'));
+   const next=round;
+   for(const action of actions)click(action);
+   assert(pending.has(next),'La réécoute et la notation doivent préserver la prochaine question');
+   advance(state.settings.show*1000);
+ }
+ assert.deepEqual(today['map.D.42'],[5,3]);
+ click('clock');assert.equal(pending.size,0);assert(!timer);
+ setTimeout=realTimeout;clearTimeout=realClear;setInterval=realInterval;
+}
 location.hash='#track';render();
 assert(engine);assert(app.innerHTML.includes('Lire la grille'));
 let now=0,tickGrid;

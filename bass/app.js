@@ -175,7 +175,8 @@ function startDaily(){
   ask();
 }
 function notice(msg){$('#routineMsg').textContent=msg}
-function stopNotes(){clearTimeout(round);round=null;for(const osc of voices)try{osc.stop()}catch{}voices=[]}
+function stopNotes(){for(const osc of voices)try{osc.stop()}catch{}voices=[]}
+function stopRound(){clearTimeout(round);round=null;stopNotes()}
 function sound(m,after=0,duration=2.7,pure=false){
   if(!context)context=new (window.AudioContext||window.webkitAudioContext)();
   context.resume();
@@ -192,7 +193,7 @@ function pause(){
   if($('#playSong'))$('#playSong').textContent='▶　Travailler ce morceau';
   if(route==='map')app.classList?.remove('practicing');
   if(timer){clearInterval(timer);timer=null;save()}
-  stopNotes();
+  stopRound();
   if(active&&route==='map'&&$('#dailySetup'))$('#dailySetup').hidden=active.sec===0;
   if($('#clockToggle'))$('#clockToggle').textContent='Démarrer';
   if($('#mapStart'))$('#mapStart').textContent='Relancer les notes';
@@ -405,10 +406,9 @@ function startMap(){
     save();
   }
   if(o.sound){if(!context)context=new (window.AudioContext||window.webkitAudioContext)();context.resume()}
-  stopNotes();
   if(!timer)toggleClock();
   function ask(){
-    stopNotes();
+    stopRound();
     const q=review.length?pick(review.filter(x=>review.length===1||x.key!==lastMap)):question(o,lastMap);lastMap=q.key;
     if(review.length){const f=q.answers[0].fret;o.lo=Math.max(0,f-5);o.hi=Math.min(24,o.lo+11)}
     $('#question').innerHTML=promptView(q,o,o.delay);
