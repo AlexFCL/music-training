@@ -140,6 +140,32 @@ location.hash='#review';render();assert.equal(review.length,1);
  }
  assert.deepEqual(today['map.D.42'],[5,3]);
  click('clock');assert.equal(pending.size,0);assert(!timer);
+ // Sous « Case 4 », la lecture automatique et deux clics réutilisent
+ // le même son, avec trois sources indépendantes et une seule échéance.
+ location.hash='#map';render();
+ const settings=state.settings, audio=context;
+ for(const [k,v] of Object.entries({lo:4,hi:4,delay:2,show:5})){
+   Object.assign($('#'+k),{valueAsNumber:v,reportValidity:()=>true});
+ }
+ for(const k of ['cordE','cordD','sound','visual','natural','sharps','flats'])$('#'+k).checked=true;
+ const played=[];
+ context={...audio,createBufferSource(){return {connect(){},start(){played.push(this)},stop(){this.stopped=true}}}};
+ click('map');advance(2000);
+ assert($('#question').innerHTML.includes('<h2>Case 4</h2>'));
+ const replay=$('#question').innerHTML.match(/data-do="(hear:[0-9]+)"/)[1];
+ const first=lastMap, deadline=round;
+ click(replay);click(replay);
+ assert.equal(new Set(played).size,3);
+ assert.equal(new Set(played.map(src=>src.buffer)).size,1);
+ assert(played[0].stopped && played[1].stopped && !played[2].stopped);
+ assert(pending.has(deadline));advance(5000);
+ assert.notEqual(lastMap,first);assert(played[2].stopped);
+ // Une panne de la sortie audio ne doit pas figer la correction.
+ context.createBufferSource=()=>{throw Error('Sortie indisponible')};
+ advance(2000);assert($('#warn').textContent);advance(5000);
+ assert($('#question').innerHTML.includes('class="waiting"'));
+ click('stop');assert.equal(pending.size,0);assert(!timer);
+ context=audio;state.settings=settings;
  setTimeout=realTimeout;clearTimeout=realClear;setInterval=realInterval;
 }
 location.hash='#track';render();

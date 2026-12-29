@@ -175,18 +175,31 @@ function startDaily(){
   ask();
 }
 function notice(msg){$('#routineMsg').textContent=msg}
+// Un tampon par hauteur, conservé uniquement pendant la correction en cours.
+const mapSounds=new Map();
 function stopNotes(){for(const osc of voices)try{osc.stop()}catch{}voices=[]}
-function stopRound(){clearTimeout(round);round=null;stopNotes()}
-function sound(m,after=0,duration=2.7,pure=false){
-  if(!context)context=new (window.AudioContext||window.webkitAudioContext)();
-  context.resume();
-  const data=samples(m,context.sampleRate,duration,pure);
-  const buffer=context.createBuffer(1,data.length,context.sampleRate);
-  buffer.getChannelData(0).set(data);
+function stopRound(){clearTimeout(round);round=null;stopNotes();mapSounds.clear()}
+function audioUnavailable(){warn('Son indisponible. Vérifie la sortie audio de ton appareil.')}
+function prepareAudio(){
+  if(!context||context.state==='closed')context=new (window.AudioContext||window.webkitAudioContext)();
+  if(context.state!=='running')context.resume()?.catch(audioUnavailable);
+}
+function sound(m,after=0,duration=2.7,pure=false,buffers=null){
+  prepareAudio();
+  let buffer=buffers?.get(m);
+  if(!buffer){
+    const data=samples(m,context.sampleRate,duration,pure);
+    buffer=context.createBuffer(1,data.length,context.sampleRate);
+    buffer.getChannelData(0).set(data);
+    buffers?.set(m,buffer);
+  }
   const src=context.createBufferSource();
   src.buffer=buffer;src.connect(context.destination);
   src.onended=()=>{voices=voices.filter(o=>o!==src)};
-  voices.push(src);src.start(context.currentTime+after);
+  src.start(context.currentTime+after);voices.push(src);
+}
+function mapSound(m,after=0){
+  try{sound(m,after,2.7,false,mapSounds)}catch{audioUnavailable()}
 }
 function pause(){
   engine?.stop();
@@ -405,7 +418,7 @@ function startMap(){
     state.settings=o;
     save();
   }
-  if(o.sound){if(!context)context=new (window.AudioContext||window.webkitAudioContext)();context.resume()}
+  if(o.sound)try{prepareAudio()}catch{audioUnavailable()}
   if(!timer)toggleClock();
   function ask(){
     stopRound();
@@ -413,9 +426,11 @@ function startMap(){
     if(review.length){const f=q.answers[0].fret;o.lo=Math.max(0,f-5);o.hi=Math.min(24,o.lo+11)}
     $('#question').innerHTML=promptView(q,o,o.delay);
     round=setTimeout(()=>{
-      $('#question').innerHTML=promptView(q,o,o.delay,'',`<div><h2>${q.answers.map(x=>'Case '+x.fret).join(' ou ')}</h2><div class="actions">${q.answers.map(a=>button('hear:'+a.midi,'▷ '+q.name+(Math.floor(a.midi/12)-1)+' · '+hz(a.midi).toFixed(2).replace('.',',')+' Hz')).join('')}</div></div>${o.visual?neck(q,o):''}`);
-      if(o.sound)q.answers.forEach((a,i)=>sound(a.midi,i*Math.min(.8,o.show/q.answers.length)));
+      const replay=a=>button('hear:'+a.midi,'▷ Réécouter · '+q.name+(Math.floor(a.midi/12)-1)+' · '+hz(a.midi).toFixed(2).replace('.',',')+' Hz');
+      $('#question').innerHTML=promptView(q,o,o.delay,'',`<div><h2>${q.answers.map(x=>'Case '+x.fret).join(' ou ')}</h2><div class="actions">${q.answers.map(replay).join('')}</div></div>${o.visual?neck(q,o):''}`);
+      // L’échéance est fixée avant la lecture et reste indépendante de l’audio.
       round=setTimeout(ask,o.show*1000);
+      if(o.sound)q.answers.forEach((a,i)=>mapSound(a.midi,i*Math.min(.8,o.show/q.answers.length)));
     },o.delay*1000);
   }
   if($('#mapStart'))$('#mapStart').textContent='Actualiser les notes';
@@ -631,7 +646,10 @@ app.addEventListener('click',e=>{
       }
       case 'map':startMap();break;
       case 'stop':pause();break;
-      case 'hear':stopNotes();sound(i);break;
+      case 'hear':
+        stopNotes();
+        if(route==='map')mapSound(i);else sound(i);
+        break;
       case 'all':chooseOptions(true);break;
       case 'none':chooseOptions(false);break;
       case 'ear':listen(false);break;
