@@ -254,13 +254,122 @@ function changeSong(){
   task=active.task=choice;save();paint();
   if(playing&&active.sec)toggleClock();
 }
+// Mapping libre. La routine et la révision gardent leurs propres écrans.
+function mapControls(o){
+  const paths={
+    strings:'M13.5 9.5c-2.8-2.3-5-.8-5.8 1.4-.5 1.2-1.6 1.4-2.8 1.8-2.9.9-3.6 4.5-1.2 7.1 2.6 2.6 6.4 2.1 7.5-1 .4-1.3.6-2.1 1.8-2.7 2.4-1 3.2-3.3 1.5-5.2M10.6 13.4l7.2-7.2M17 5l3-3 2 2-3 3-2-2ZM6.3 15.5l2.2 2.2',
+    neck:'M2 5h20v14H2zM7 5v14m9-14v14M2 12h20M11.5 8.5h.1M11.5 15.5h.1',
+    clock:'M12 6a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm-2-4h4m-2 0v4m6.1 2.2 1.8-1.8M12 14l3.2-3.2',
+    notes:'M9 17V5l11-2v12M9 9l11-2M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0Zm11-2a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0Z',
+    sound:'M3 9h4l5-4v14l-5-4H3ZM16 9a4 4 0 0 1 0 6M19 5.5a9 9 0 0 1 0 13',
+    visual:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+    natural:'M8 2v15l8-3V7l-8 3m8 4v8',
+    sharps:'M9 3 7 21M17 3l-2 18M4 10l16-4M4 18l16-4',
+    flats:'M9 2v19c5-3 9-6 8-10-1-3-5-2-8 2',
+    down:'M5 12h14',up:'M5 12h14M12 5v14'
+  };
+  const icon=id=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id]}"/></svg>`;
+  const title=(id,text)=>`<h2 id="map-${id}">${icon(id)}${text}</h2>`;
+  const stepper=(id,label,min,max,seconds=false)=>{
+    const step=(value,text)=>`<button type="button" data-do="mapStep:${id}:${value}" ${(value<0?o[id]<=min:o[id]>=max)?'disabled':''} aria-controls="${id}" aria-label="${text} · ${label}">${icon(value<0?'down':'up')}</button>`;
+    return `<div class="map-step">
+      ${step(-1,'Diminuer')}
+      <label class="map-value"><input type="number" inputmode="numeric" id="${id}" min="${min}" max="${max}" step="1" value="${o[id]}" aria-label="${label}${seconds?' en secondes':''}" required>${seconds?'<span aria-hidden="true">s</span>':''}</label>
+      ${step(1,'Augmenter')}
+    </div>`;
+  };
+  const choice=(n,on)=>`<label><input type="radio" name="instrument" id="bass${n}" value="${n}" ${on?'checked':''}><span>${n} cordes</span></label>`;
+  const cord=s=>`<label id="str${s}" ${s==='B'&&!o.five?'hidden':''}>
+    <input type="checkbox" id="cord${s}" aria-label="Corde ${stringName(s)}" ${o.cords.includes(s)?'checked':''}>
+    <span><b>${s}</b>${({B:'Si',E:'Mi',A:'La',D:'Ré',G:'Sol'})[s]}</span></label>`;
+  const note=(id,name)=>`<label><input type="checkbox" id="${id}" ${o[id]?'checked':''}><span>${icon(id)}${name}</span></label>`;
+  const toggle=(id,name)=>`<label class="map-toggle">${icon(id)}${name}<input type="checkbox" role="switch" id="${id}" ${o[id]?'checked':''}><span aria-hidden="true"></span></label>`;
+  return `<section class="panel map-settings" aria-label="Réglages du mapping libre">
+    <div class="map-deck">
+      <div class="map-group map-bass">
+        ${title('strings','Instrument')}
+        <div class="map-choice" id="instrument" role="radiogroup" aria-label="Nombre de cordes">
+          ${choice(4,!o.five)}${choice(5,o.five)}
+        </div>
+        <div class="map-strings" role="group" aria-label="Cordes à travailler">${Object.keys(strings).map(cord).join('')}</div>
+      </div>
+      <div class="map-group map-frets" role="group" aria-labelledby="map-neck">
+        ${title('neck','Zone du manche')}
+        <div class="map-bounds">${stepper('lo','Première case',0,24)}<span>à</span>${stepper('hi','Dernière case',0,24)}</div>
+        <div class="map-range" style="--first:${o.lo};--last:${o.hi}">
+          <div class="map-rail" aria-hidden="true"><i></i></div>
+          <div class="map-scale" aria-hidden="true">${[0,6,12,18,24].map(n=>'<span>'+n+'</span>').join('')}</div>
+          <input type="range" min="0" max="24" id="loRange" value="${o.lo}" aria-label="Début de la zone">
+          <input type="range" min="0" max="24" id="hiRange" value="${o.hi}" aria-label="Fin de la zone">
+        </div>
+      </div>
+      <div class="map-group map-times" role="group" aria-labelledby="map-clock">
+        ${title('clock','Temps par note')}
+        <div><label for="delay">Réflexion</label>${stepper('delay','Réflexion',1,60,true)}</div>
+        <div><label for="show">Correction</label>${stepper('show','Correction',1,15,true)}</div>
+      </div>
+    </div>
+    <div class="map-footer">
+      <div class="map-notes" role="group" aria-labelledby="map-notes">
+        ${title('notes','Notes')}
+        <div>${note('natural','Naturelles')}${note('sharps','Dièses')}${note('flats','Bémols')}</div>
+      </div>
+      <div class="map-switches">${toggle('sound','Son')}${toggle('visual','Afficher le manche')}</div>
+    </div>
+    <p id="mapHint" role="status">${mapProblem(o)}</p>
+  </section>`;
+}
+function freeMapOptions(){
+  const o={five:$('#bass5').checked};
+  o.cords=Object.keys(strings).filter(s=>(s!=='B'||o.five)&&$('#cord'+s).checked);
+  for(const k of ['lo','hi','delay','show'])o[k]=$('#'+k).valueAsNumber;
+  for(const k of ['sound','visual','natural','flats','sharps'])o[k]=$('#'+k).checked;
+  return o;
+}
+function mapProblem(o){
+  if(!o.cords.length)return 'Sélectionne au moins une corde.';
+  if(!o.natural&&!o.sharps&&!o.flats)return 'Sélectionne au moins un type de note.';
+  if(o.lo>o.hi)return 'La première case doit être inférieure ou égale à la dernière.';
+  if(!pool(o).length)return 'Aucune note ne correspond à ces cases. Élargis la zone ou change les notes sélectionnées.';
+  return '';
+}
+function syncMapControls(panel){
+  const o=freeMapOptions();
+  for(const field of panel.querySelectorAll('input[type=number]')){
+    const [minus,plus]=field.closest('.map-step').querySelectorAll('button');
+    minus.disabled=field.valueAsNumber<=+field.min;
+    plus.disabled=field.valueAsNumber>=+field.max;
+  }
+  // Les champs numériques sont la référence. Garder la dernière position valide pendant la saisie.
+  if($('#lo').validity.valid&&$('#hi').validity.valid&&o.lo<=o.hi){
+    $('#loRange').value=o.lo;
+    $('#hiRange').value=o.hi;
+    const rail=panel.querySelector('.map-range');
+    rail.style.setProperty('--first',o.lo);
+    rail.style.setProperty('--last',o.hi);
+  }
+  const msg=panel.querySelector('input:invalid')?'':mapProblem(o);
+  if($('#mapHint').textContent!==msg)$('#mapHint').textContent=msg;
+}
+app.addEventListener('input',({target})=>{
+  const panel=target.closest('.map-settings');
+  if(!panel)return;
+  if(target.name==='instrument'){
+    $('#strB').hidden=!$('#bass5').checked;
+    if($('#bass5').checked)$('#cordB').checked=true;
+  }
+  // Les poignées peuvent se rejoindre pour travailler une seule case.
+  if(target.type==='range'){
+    target.value=target.id==='loRange'?Math.min(+target.value,+$('#hiRange').value):Math.max(+target.value,+$('#loRange').value);
+    $('#lo').value=$('#loRange').value;
+    $('#hi').value=$('#hiRange').value;
+  }
+  syncMapControls(panel);
+});
 function mapping(){
   if(active)return dailyMapping();
   if(review.length)return `<section class="panel"><h2>Revoir mes erreurs</h2><p>${review.length} position(s) · ${period} derniers jours · délais du Mapping libre</p><a href="#map">Retour au Mapping libre</a></section><div class="stage"><div id="question">Lance le minuteur pour commencer.</div></div>`;
-  const o=state.settings;
-  return `<section class="panel"><div class="fields" style="margin-top:0">${select('instrument','Basse',['4 cordes','5 cordes'],o.five?'5 cordes':'4 cordes')}${Object.keys(strings).map(s=>`<div id="str${s}" ${s==='B'&&!o.five?'hidden':''}>${check('cord'+s,s+' · '+({B:'Si',E:'Mi',A:'La',D:'Ré',G:'Sol'})[s],o.cords.includes(s))}</div>`).join('')}</div>
-  <div class="fields">${num('lo','Première case',o.lo,0,24)}${num('hi','Dernière case',o.hi,0,24)}${num('delay','Réflexion (s)',o.delay,1,60)}${num('show','Correction (s)',o.show,1,15)}</div>
-  <div class="fields">${check('natural','Naturelles',o.natural)}${check('sharps','Dièses ♯',o.sharps)}${check('flats','Bémols ♭',o.flats)}${check('sound','Son',o.sound)}${check('visual','Manche',o.visual)}</div></section>
+  return `${mapControls(state.settings)}
   <div class="stage"><div id="question" aria-live="polite"><h2>À toi de jouer</h2><p>Retrouve la note sur la corde indiquée. La case 0 correspond à la corde à vide.</p></div>
   <div class="actions">${button('map','Lancer les notes','primary','id="mapStart"')}${button('stop','Arrêter')}</div></div>`;
 }
@@ -281,16 +390,20 @@ function neck(q,o){
 }
 function startMap(){
   if(active)return startDaily();
-  let o;if(review.length)o={...state.settings,five:true,visual:true};else{
-  o={five:$('#instrument').value==='5 cordes'};
-  o.cords=Object.keys(strings).filter(s=>(s!=='B'||o.five)&&$('#cord'+s).checked);
-  for(const k of ['lo','hi','delay','show']){
-    const el=$('#'+k);el.required=true;if(!el.reportValidity())return;o[k]=Number(el.value);
+  let o;
+  if(review.length)o={...state.settings,five:true,visual:true};
+  else{
+    for(const k of ['lo','hi','delay','show'])if(!$('#'+k).reportValidity())return;
+    o=freeMapOptions();
+    const warning=mapProblem(o);
+    if(warning){
+      $('#mapHint').textContent=warning;
+      $('#mapHint').scrollIntoView({block:'center'});
+      return;
+    }
+    state.settings=o;
+    save();
   }
-  for(const k of ['sound','visual','natural','flats','sharps'])o[k]=$('#'+k).checked;
-  if(!pool(o).length){pause();$('#question').textContent='Sélectionne une corde et des notes disponibles dans cette zone.';return}
-  state.settings=o;
-  save();}
   if(o.sound){if(!context)context=new (window.AudioContext||window.webkitAudioContext)();context.resume()}
   stopNotes();
   if(!timer)toggleClock();
@@ -468,10 +581,6 @@ app.addEventListener('change',async e=>{
   try{
     if(id==='metric'){metric=el.value;paint()}
     if(['fromBar','toBar','tempo'].includes(id))engine?.adjust(id);
-    if(id==='instrument'){
-      $('#strB').hidden=el.value!=='5 cordes';
-      if(el.value==='5 cordes')$('#cordB').checked=true;
-    }
     if(id==='direction'||id.startsWith('gap'))resetEar();
     if(['bassSize','range','lengthChoice'].includes(id)){phrase=null;stopNotes();$('#again').disabled=true;$('#game').textContent='Lance une nouvelle écoute.'}
     if(['style','difficulty','acoustic','drawMode'].includes(id)){
@@ -514,6 +623,12 @@ app.addEventListener('click',e=>{
       case 'pure':stopNotes();sound(i,0,2.7,true);break;
       case 'clock':if(route==='map'&&!timer)startMap();else toggleClock();break;
       case 'finish':if(task)finish();break;
+      case 'mapStep':{
+        const field=$('#'+arg);
+        if(+extra>0)field.stepUp();else field.stepDown();
+        syncMapControls(field.closest('.map-settings'));
+        break;
+      }
       case 'map':startMap();break;
       case 'stop':pause();break;
       case 'hear':stopNotes();sound(i);break;
